@@ -1,0 +1,5 @@
+apiVersion: v2
+name: service
+description: Universal chart for the Hotels Booking System services; each service is a release with its own values file.
+type: application
+version: 0.1.0

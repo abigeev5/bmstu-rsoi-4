@@ -1,0 +1,11 @@
+image: postgres:16
+storage: 1Gi
+# Superuser of the instance; services connect as `user` below.
+adminPassword: postgres
+user: program
+password: test
+# One database per service, owned by `user`.
+databases:
+  - reservations
+  - payments
+  - loyalties

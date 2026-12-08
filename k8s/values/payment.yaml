@@ -1,0 +1,5 @@
+image:
+  repository: payment-service
+port: 8060
+env:
+  DATABASE_URL: postgresql://program:test@postgres:5432/payments

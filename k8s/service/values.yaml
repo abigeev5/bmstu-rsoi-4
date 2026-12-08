@@ -1,0 +1,31 @@
+# Image: <registry>/<repository>:<tag>; CI passes registry (Docker Hub user) and tag (commit SHA).
+image:
+  registry: ""
+  repository: ""
+  tag: latest
+  pullPolicy: IfNotPresent
+
+replicas: 1
+
+# Port the service listens on (set in its static_config.yaml); the k8s Service exposes the same port.
+port: 8080
+
+# Environment variables of the container.
+env: {}
+
+# Used by liveness and readiness probes.
+healthPath: /manage/health
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+# Publishes the service outside the cluster; only the gateway enables it.
+ingress:
+  enabled: false
+  className: nginx
+  # Empty host: the rule matches any host, so the gateway answers on the load balancer IP.
+  host: ""

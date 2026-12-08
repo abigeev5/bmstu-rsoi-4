@@ -1,0 +1,11 @@
+# Runs once, on the first start with an empty volume (docker-entrypoint-initdb.d).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+data:
+  init.sql: |
+    CREATE ROLE {{ .Values.user }} WITH LOGIN PASSWORD '{{ .Values.password }}';
+    {{- range .Values.databases }}
+    CREATE DATABASE {{ . }} OWNER {{ $.Values.user }};
+    {{- end }}

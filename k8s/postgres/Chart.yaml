@@ -1,0 +1,5 @@
+apiVersion: v2
+name: postgres
+description: Single Postgres instance with a separate database per service.
+type: application
+version: 0.1.0

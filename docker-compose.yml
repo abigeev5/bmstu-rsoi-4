@@ -25,7 +25,7 @@ services:
       context: .
       args:
         SERVICE: gateway-service
-    image: gateway-service
+    image: ${DOCKER_REGISTRY:-local}/gateway-service:${IMAGE_TAG:-latest}
     container_name: gateway-service
     environment:
       RESERVATION_URL: http://reservation-service:8070
@@ -43,7 +43,7 @@ services:
       context: .
       args:
         SERVICE: reservation-service
-    image: reservation-service
+    image: ${DOCKER_REGISTRY:-local}/reservation-service:${IMAGE_TAG:-latest}
     container_name: reservation-service
     environment:
       DATABASE_URL: postgresql://program:test@postgres:5432/reservations
@@ -58,7 +58,7 @@ services:
       context: .
       args:
         SERVICE: payment-service
-    image: payment-service
+    image: ${DOCKER_REGISTRY:-local}/payment-service:${IMAGE_TAG:-latest}
     container_name: payment-service
     environment:
       DATABASE_URL: postgresql://program:test@postgres:5432/payments
@@ -73,7 +73,7 @@ services:
       context: .
       args:
         SERVICE: loyalty-service
-    image: loyalty-service
+    image: ${DOCKER_REGISTRY:-local}/loyalty-service:${IMAGE_TAG:-latest}
     container_name: loyalty-service
     environment:
       DATABASE_URL: postgresql://program:test@postgres:5432/loyalties
