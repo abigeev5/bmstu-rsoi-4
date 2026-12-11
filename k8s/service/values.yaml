@@ -26,6 +26,6 @@ resources:
 # Publishes the service outside the cluster; only the gateway enables it.
 ingress:
   enabled: false
-  className: nginx
+  className: traefik
   # Empty host: the rule matches any host, so the gateway answers on the load balancer IP.
   host: ""

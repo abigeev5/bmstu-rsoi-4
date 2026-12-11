@@ -26,9 +26,8 @@
 
 ### 1. Кластер
 
-Создать Managed Kubernetes в любом облаке (Yandex Cloud, Selectel, VK Cloud, DigitalOcean и т.п.):
-2–3 worker-ноды по 2 GB / 1 CPU, публичный адрес у API. Скачать kubeconfig по инструкции провайдера
-и проверить:
+Пошагово для Yandex Cloud: [yandex-cloud.md](yandex-cloud.md). В другом облаке: Managed Kubernetes,
+2–3 worker-ноды, публичный адрес у API, ноды с выходом в интернет (образы тянутся из Docker Hub). Проверить:
 
 ```bash
 kubectl get nodes
@@ -38,16 +37,17 @@ kubectl get nodes
 
 ### 2. Ingress Controller
 
+Traefik (этот же контроллер использовался при проверке в k3s); чарт сервисов по умолчанию ставит
+`ingressClassName: traefik`:
+
 ```bash
-helm upgrade --install ingress-nginx ingress-nginx \
-  --repo https://kubernetes.github.io/ingress-nginx \
-  --namespace ingress-nginx --create-namespace
-kubectl get service -n ingress-nginx ingress-nginx-controller   # ждать EXTERNAL-IP
+helm upgrade --install traefik traefik --repo https://traefik.github.io/charts   --namespace traefik --create-namespace
+kubectl get service -n traefik traefik   # ждать EXTERNAL-IP
 ```
 
-Проект ingress-nginx в 2026 году переведён в архив. Если провайдер его не предлагает, подойдёт другой
-контроллер (например, Traefik). Тогда при деплое Gateway нужно передать его класс:
-`--set ingress.className=traefik`. Имя класса показывает `kubectl get ingressclass`.
+Сервис Traefik имеет тип LoadBalancer, облако создаёт для него балансировщик с публичным IP.
+Другой контроллер тоже подойдёт, тогда при деплое Gateway нужно передать его класс:
+`--set ingress.className=<класс>` (список: `kubectl get ingressclass`).
 
 ### 3. Namespace и доступ для CI
 
