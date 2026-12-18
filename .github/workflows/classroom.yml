@@ -94,6 +94,7 @@ jobs:
       - uses: azure/setup-helm@v4
 
       - name: Setup kubeconfig
+        id: kubeconfig
         env:
           KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
         run: |
@@ -134,8 +135,9 @@ jobs:
         uses: education/autograding@v1
         continue-on-error: true
 
+      # Only once the cluster is reachable: earlier failures have no pods to show.
       - name: Show service logs
-        if: failure()
+        if: failure() && steps.kubeconfig.outcome == 'success'
         run: |
           kubectl get pods -n "$NAMESPACE"
           for service in gateway reservation payment loyalty; do
