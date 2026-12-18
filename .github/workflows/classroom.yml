@@ -77,7 +77,19 @@ jobs:
       # The images only package the release binaries built above (see Dockerfile)
       - name: Build images
         timeout-minutes: 10
-        run: docker compose build --push
+        run: |
+          docker compose build
+          docker compose push
+
+      # The cluster pulls anonymously, so every image must be public.
+      - name: Check images are public
+        run: |
+          docker logout
+          for service in gateway reservation payment loyalty; do
+            image="$DOCKER_REGISTRY/$service-service:$IMAGE_TAG"
+            docker buildx imagetools inspect "$image" > /dev/null \
+              || { echo "::error::$image is not on Docker Hub or is private"; exit 1; }
+          done
 
       - uses: azure/setup-helm@v4
 
