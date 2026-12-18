@@ -107,17 +107,23 @@ yc managed-kubernetes cluster create \
 
 ## 5. Группа нод
 
-Две ноды по 2 vCPU (50%) / 4 GB: хватает на 4 сервиса, Postgres и Traefik. `ipv4-address=nat` даёт
-каждой ноде публичный IP — без него ноды не скачают образы из Docker Hub.
+Одна нода на 2 vCPU (50%) / 8 GB: хватает на 4 сервиса, Postgres и Traefik. `ipv4-address=nat` даёт
+ноде публичный IP — без него она не скачает образы из Docker Hub. Диск ноды — минимум 30 GB.
+
+Квоты нового аккаунта на зону — 2 vCPU и 20 GB HDD, а этого не хватит даже на одну ноду
+(`RESOURCE_EXHAUSTED: limit on total size of network-hdd disks exceeded`). Перед созданием группы нужно
+запросить увеличение в консоли («Квоты» → Compute Cloud) для ru-central1-a: HDD от 40 GB (нода + диск
+Postgres), vCPU 4. Текущие значения: `yc quota-manager quota-limit list --service compute
+--resource-type resource-manager.cloud --resource-id $(yc config get cloud-id)`.
 
 ```bash
 yc managed-kubernetes node-group create \
   --name rsoi-nodes \
   --cluster-name rsoi \
-  --fixed-size 2 \
+  --fixed-size 1 \
   --platform-id standard-v3 \
-  --cores 2 --core-fraction 50 --memory 4 \
-  --disk-type network-hdd --disk-size 64 \
+  --cores 2 --core-fraction 50 --memory 8 \
+  --disk-type network-hdd --disk-size 30 \
   --container-runtime containerd \
   --location zone=ru-central1-a \
   --network-interface subnets="$SUBNET_ID",ipv4-address=nat,security-group-ids=["$SG_MAIN","$SG_NODES"]
@@ -130,7 +136,7 @@ yc managed-kubernetes node-group create \
 
 ```bash
 yc managed-kubernetes cluster get-credentials rsoi --external
-kubectl get nodes            # две ноды Ready
+kubectl get nodes            # нода Ready
 kubectl get storageclass     # есть класс с пометкой (default)
 ```
 
