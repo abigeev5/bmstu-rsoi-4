@@ -1,0 +1,5 @@
+image:
+  repository: loyalty-service
+port: 8050
+env:
+  DATABASE_URL: postgresql://program:test@postgres:5432/loyalties

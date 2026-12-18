@@ -6,30 +6,154 @@ on:
   pull_request:
     branches:
       - master
+# education/autograding reports the points as a check run.
+permissions:
+  contents: read
+  checks: write
+  actions: read
+env:
+  # Images: docker.io/<DOCKERHUB_USERNAME>/<service>:<commit SHA> (see docker-compose.yml)
+  DOCKER_REGISTRY: docker.io/${{ secrets.DOCKERHUB_USERNAME }}
+  IMAGE_TAG: ${{ github.sha }}
+  NAMESPACE: test
 jobs:
   build:
     name: Autograding
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - uses: docker/setup-buildx-action@v2
+      - uses: docker/setup-buildx-action@v3
 
-      # TODO build and run unit tests
+      - name: Install dependencies
+        run: |
+          # The runner has the PGDG repo with a newer libpq; userver needs libpq to match
+          # postgresql-server-dev-16 from Ubuntu, as in WSL and in the Docker image.
+          printf 'Package: libpq5 libpq-dev\nPin: release o=Ubuntu\nPin-Priority: 1001\n' \
+            | sudo tee /etc/apt/preferences.d/libpq-ubuntu
+          sudo apt-get update
+          sudo apt-get install -y --allow-downgrades --no-install-recommends $(cat deps/ubuntu-24.04.txt)
 
+      - name: Check formatting
+        run: clang-format-20 --dry-run --Werror $(git ls-files '*.cpp' '*.hpp')
+
+      - name: Restore userver sources and ccache
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/CPM
+            ~/.cache/ccache
+          key: build-${{ hashFiles('CMakeLists.txt', 'deps/ubuntu-24.04.txt') }}-${{ github.run_number }}
+          restore-keys: |
+            build-${{ hashFiles('CMakeLists.txt', 'deps/ubuntu-24.04.txt') }}-
+            build-
+
+      # One build instead of debug + release: userver takes ~20 min per preset without a warm cache.
+      # Sanitizers stay available locally via the `debug` preset.
+      - name: Build (with clang-tidy)
+        run: |
+          ccache -M 5G
+          cmake --preset release -DRSOI_CLANG_TIDY=ON
+          cmake --build --preset release
+          ccache -s
+
+      # Saved right after the build: the grading steps at the end may fail the job,
+      # and the post-job save of actions/cache would be skipped then.
+      - name: Save userver sources and ccache
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cache/CPM
+            ~/.cache/ccache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Run unit tests
+        run: ctest --preset release
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # The images only package the release binaries built above (see Dockerfile)
       - name: Build images
         timeout-minutes: 10
-        run: docker compose build --push
+        run: |
+          docker compose build
+          docker compose push
 
-      # TODO deploy to k8s with liveness and readyness probes
+      # The cluster pulls anonymously, so every image must be public.
+      - name: Check images are public
+        run: |
+          docker logout
+          for service in gateway reservation payment loyalty; do
+            image="$DOCKER_REGISTRY/$service-service:$IMAGE_TAG"
+            docker buildx imagetools inspect "$image" > /dev/null \
+              || { echo "::error::$image is not on Docker Hub or is private"; exit 1; }
+          done
+
+      - uses: azure/setup-helm@v4
+
+      - name: Setup kubeconfig
+        id: kubeconfig
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
+        run: |
+          if [ -z "$KUBE_CONFIG" ]; then
+            echo "::error::Secret KUBE_CONFIG is empty or not set (Settings -> Secrets and variables -> Actions -> Secrets)"
+            exit 1
+          fi
+          mkdir -p ~/.kube
+          echo "$KUBE_CONFIG" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+          kubectl version
+
+      # One Postgres instance with a database per service, then every service from the same chart.
+      - name: Deploy to k8s
+        timeout-minutes: 10
+        run: |
+          helm upgrade --install postgres k8s/postgres -n "$NAMESPACE" --wait --timeout 5m
+          for service in reservation payment loyalty gateway; do
+            helm upgrade --install "$service" k8s/service -n "$NAMESPACE" \
+              -f "k8s/values/$service.yaml" \
+              --set image.registry="$DOCKER_REGISTRY" \
+              --set image.tag="$IMAGE_TAG" \
+              --wait --timeout 5m
+          done
 
       - name: Wait before services are ready
-        run: kubectl wait -n test -l app.kubernetes.io/name=gateway pod --for=condition=Ready --timeout 3m
-      
-      # TODO setup parameters in classroom/autograding.json
-      
+        run: kubectl wait -n "$NAMESPACE" -l app.kubernetes.io/name=gateway pod --for=condition=Ready --timeout 3m
+
+      # The tests reach the gateway through the Ingress: http://<Ingress IP or host>
+      - name: Setup test environment
+        env:
+          GATEWAY_URL: ${{ vars.GATEWAY_URL }}
+        run: |
+          npm install -g newman
+          # Without the GATEWAY_URL variable: the address the Ingress Controller published in the Ingress status.
+          if [ -z "$GATEWAY_URL" ]; then
+            ip=$(kubectl get ingress gateway -n "$NAMESPACE" -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+            [ -n "$ip" ] || { echo "::error::Ingress has no address; set the GATEWAY_URL variable"; exit 1; }
+            GATEWAY_URL="http://$ip"
+          fi
+          echo "baseUrl: $GATEWAY_URL"
+          jq --arg url "$GATEWAY_URL" '(.values[] | select(.key == "baseUrl")).value = $url' \
+            v2/postman/environment.json > environment.json
+          mv environment.json v2/postman/environment.json
+
       - name: Autograding
         uses: education/autograding@v1
         continue-on-error: true
+
+      # Only once the cluster is reachable: earlier failures have no pods to show.
+      - name: Show service logs
+        if: failure() && steps.kubeconfig.outcome == 'success'
+        run: |
+          kubectl get pods -n "$NAMESPACE"
+          for service in gateway reservation payment loyalty; do
+            kubectl logs -n "$NAMESPACE" "deployment/$service" --tail 100 || true
+          done
