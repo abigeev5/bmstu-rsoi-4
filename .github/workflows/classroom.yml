@@ -82,10 +82,17 @@ jobs:
       - uses: azure/setup-helm@v4
 
       - name: Setup kubeconfig
+        env:
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG }}
         run: |
+          if [ -z "$KUBE_CONFIG" ]; then
+            echo "::error::Secret KUBE_CONFIG is empty or not set (Settings -> Secrets and variables -> Actions -> Secrets)"
+            exit 1
+          fi
           mkdir -p ~/.kube
-          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > ~/.kube/config
+          echo "$KUBE_CONFIG" | base64 -d > ~/.kube/config
           chmod 600 ~/.kube/config
+          kubectl version
 
       # One Postgres instance with a database per service, then every service from the same chart.
       - name: Deploy to k8s
