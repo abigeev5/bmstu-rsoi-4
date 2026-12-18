@@ -6,6 +6,11 @@ on:
   pull_request:
     branches:
       - master
+# education/autograding reports the points as a check run.
+permissions:
+  contents: read
+  checks: write
+  actions: read
 env:
   # Images: docker.io/<DOCKERHUB_USERNAME>/<service>:<commit SHA> (see docker-compose.yml)
   DOCKER_REGISTRY: docker.io/${{ secrets.DOCKERHUB_USERNAME }}
@@ -125,9 +130,18 @@ jobs:
 
       # The tests reach the gateway through the Ingress: http://<Ingress IP or host>
       - name: Setup test environment
+        env:
+          GATEWAY_URL: ${{ vars.GATEWAY_URL }}
         run: |
           npm install -g newman
-          jq --arg url "${{ vars.GATEWAY_URL }}" '(.values[] | select(.key == "baseUrl")).value = $url' \
+          # Without the GATEWAY_URL variable: the address the Ingress Controller published in the Ingress status.
+          if [ -z "$GATEWAY_URL" ]; then
+            ip=$(kubectl get ingress gateway -n "$NAMESPACE" -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+            [ -n "$ip" ] || { echo "::error::Ingress has no address; set the GATEWAY_URL variable"; exit 1; }
+            GATEWAY_URL="http://$ip"
+          fi
+          echo "baseUrl: $GATEWAY_URL"
+          jq --arg url "$GATEWAY_URL" '(.values[] | select(.key == "baseUrl")).value = $url' \
             v2/postman/environment.json > environment.json
           mv environment.json v2/postman/environment.json
 

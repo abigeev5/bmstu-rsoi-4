@@ -113,10 +113,11 @@ base64 -w0 ci-kubeconfig                     # это значение секр�
 | Secret | `DOCKERHUB_USERNAME` | логин Docker Hub |
 | Secret | `DOCKERHUB_TOKEN` | токен из шага 4 |
 | Secret | `KUBE_CONFIG` | base64 kubeconfig из шага 3 |
-| Variable | `GATEWAY_URL` | `http://<EXTERNAL-IP Ingress Controller>` из шага 2, без `/` в конце |
+| Variable (необязательно) | `GATEWAY_URL` | `http://<EXTERNAL-IP Ingress Controller>` из шага 2, без `/` в конце |
 
 CI подставляет `GATEWAY_URL` в `baseUrl` файла [v2/postman/environment.json](../v2/postman/environment.json)
-перед тестами; в репозитории там остаётся `http://localhost:8080` для локального запуска.
+перед тестами; в репозитории там остаётся `http://localhost:8080` для локального запуска. Без переменной
+CI берёт адрес из статуса Ingress `gateway` (его заполняет Ingress Controller, Traefik делает это сам).
 
 После этого каждый push в `master` собирает, деплоит и тестирует свой коммит.
 
